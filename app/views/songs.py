@@ -1,6 +1,6 @@
 import tkinter as tk
 from tkinter import messagebox
-
+#from google.cloud import firestore
 
 def get_song_view(parent_frame, db):
     for widget in parent_frame.winfo_children():
@@ -69,15 +69,18 @@ def get_song_view(parent_frame, db):
             album['id'] = doc.id
             album_cache.append(album)
 
+        album_cache.sort(key=lambda a: a.get("title", "").lower())
+
     load_songs()
 
     # Song form
     def open_song_form(song_id=None, current_data=None):
         if current_data is None:
             current_data = {"album_ids": []}
+        original_album_ids = list(current_data.get("album_ids", []))
         form_win = tk.Toplevel()
         form_win.title("Edit Song" if song_id else "Add New Song")
-        form_win.geometry("350x400")
+        form_win.geometry("350x500")
 
         tk.Label(form_win, text="Song Title:").pack(pady=5)
         title_entry = tk.Entry(form_win)
@@ -95,8 +98,12 @@ def get_song_view(parent_frame, db):
         if artist_names:
             artist_menu = tk.OptionMenu(form_win, artist_var, artist_names[0], *artist_names)
             if current_data:
-                artist_var.set(next((a["name"] for a in artist_cache if a["id"] == current_data.get("artist_id")), artist_names[0]))
-
+                artist_var.set(
+                    next(
+                        (a["name"] for a in artist_cache if a["id"] == current_data.get("artist_id")),
+                        artist_names[0]
+                    )
+                )
         else:
             artist_menu = tk.OptionMenu(form_win, artist_var, "No Artists Found")
             artist_var.set("No Artists Found")
@@ -133,10 +140,21 @@ def get_song_view(parent_frame, db):
                     ).pack(side="right")
 
         def remove_album(album_id):
-            if current_data:
-                current_data["album_ids"] = [
-                    a for a in current_data.get("album_ids", []) if a != album_id
-                ]
+            current_data["album_ids"] = [
+                a for a in current_data.get("album_ids", []) if a != album_id
+            ]
+
+            if song_id:
+                album_ref = db.collection("albums").document(album_id)
+                album_doc = album_ref.get().to_dict() or {}
+                tracklist = album_doc.get("tracklist", [])
+
+                new_tracklist = [track for track in tracklist if track["song_id"] != song_id]
+
+                for i, track in enumerate(new_tracklist, start=1):
+                    track["order"] = i
+
+                album_ref.update({"tracklist": new_tracklist})
             refresh_album_list()
             refresh_album_search()
 
@@ -146,7 +164,6 @@ def get_song_view(parent_frame, db):
         tk.Label(form_win, text="Add Album:", font=("Arial", 12)).pack(pady=5)
 
         album_search_var = tk.StringVar()
-
         album_search_entry = tk.Entry(form_win, textvariable=album_search_var, width=30, fg="gray")
         album_search_entry.pack(pady=5)
         album_search_entry.insert(0, "Add album...")
@@ -207,6 +224,16 @@ def get_song_view(parent_frame, db):
 
         def add_album(album_id):
             current_data.setdefault("album_ids", []).append(album_id)
+
+            if song_id:
+                album_ref = db.collection("albums").document(album_id)
+                album_doc = album_ref.get().to_dict() or {}
+                tracklist = album_doc.get("tracklist", [])
+
+                if not any(track["song_id"] == song_id for track in tracklist):
+                    tracklist.append({"song_id": song_id, "order": len(tracklist) + 1})
+                    album_ref.update({"tracklist": tracklist})
+
             refresh_album_list()
             refresh_album_search()
 
@@ -219,8 +246,10 @@ def get_song_view(parent_frame, db):
         if current_data:
             duration_entry.insert(0, current_data.get('duration', ''))
 
+        #save song
         def save_data():
             selected_artist = next((a for a in artist_cache if a["name"] == artist_var.get()), None)
+            new_album_ids = current_data.get("album_ids", [])
 
             data = {
                 "title": title_entry.get(),
@@ -229,17 +258,82 @@ def get_song_view(parent_frame, db):
                 "duration": int(duration_entry.get()) if duration_entry.get().isdigit() else 0
             }
 
+            #edit existing song
             if song_id:
                 db.collection("songs").document(song_id).update(data)
+
+                added = set(new_album_ids) - set(original_album_ids)
+                removed = set(original_album_ids) - set(new_album_ids)
+
+                # Add to new albums
+                for alb_id in added:
+                    album_ref = db.collection("albums").document(alb_id)
+                    album_doc = album_ref.get().to_dict() or {}
+                    tracklist = album_doc.get("tracklist", [])
+                    tracklist.append({"song_id": song_id, "order": len(tracklist) + 1})
+                    album_ref.update({"tracklist": tracklist})
+
+                # Remove from removed albums
+                for alb_id in removed:
+                    album_ref = db.collection("albums").document(alb_id)
+                    album_doc = album_ref.get().to_dict() or {}
+                    tracklist = album_doc.get("tracklist", [])
+                    new_tracklist = [track for track in tracklist if track["song_id"] != song_id]
+                    for i, track in enumerate(new_tracklist, start=1):
+                        track["order"] = i
+                    album_ref.update({"tracklist": new_tracklist})
             else:
-                db.collection("songs").add(data)
+                ref = db.collection("songs").document()
+                ref.set(data)
+                new_song_id = ref.id
+
+                for alb_id in new_album_ids:
+                    album_ref = db.collection("albums").document(alb_id)
+                    album_doc = album_ref.get().to_dict() or {}
+                    tracklist = album_doc.get("tracklist", [])
+                    tracklist.append({"song_id": new_song_id, "order": len(tracklist) + 1})
+                    album_ref.update({"tracklist": tracklist})
 
             form_win.destroy()
             load_songs()
             refresh_results()
 
+        def save_and_add_another():
+            nonlocal song_id
+            song_id = None
+            selected_artist = next((a for a in artist_cache if a["name"] == artist_var.get()), None)
+
+            new_album_ids = current_data.get("album_ids", [])
+
+            data = {
+                "title": title_entry.get(),
+                "artist_id": selected_artist["id"] if selected_artist else None,
+                "album_ids": new_album_ids,
+                "duration": int(duration_entry.get()) if duration_entry.get().isdigit() else 0
+            }
+
+            # Create song
+            ref = db.collection("songs").document()
+            ref.set(data)
+            new_song_id = ref.id
+
+            # Add to album tracklists
+            for alb_id in new_album_ids:
+                album_ref = db.collection("albums").document(alb_id)
+                album_doc = album_ref.get().to_dict() or {}
+                tracklist = album_doc.get("tracklist", [])
+                tracklist.append({"song_id": new_song_id, "order": len(tracklist) + 1})
+                album_ref.update({"tracklist": tracklist})
+
+            # Reset form
+            title_entry.delete(0, tk.END)
+            duration_entry.delete(0, tk.END)
+            current_data["album_ids"] = []
+            refresh_album_list()
+            refresh_album_search()
 
         tk.Button(form_win, text="Save", command=save_data, bg="green", fg="white").pack(pady=20)
+        tk.Button(form_win, text="Save + Add Another", command=save_and_add_another, bg="blue", fg="white").pack(pady=5)
 
     # Delete function
     def delete_song(song_id):
@@ -258,7 +352,7 @@ def get_song_view(parent_frame, db):
         table = tk.Frame(table_container, bg="light blue")
         table.pack()
 
-        #header row
+        #header
         header = tk.Frame(table, bg="light blue")
         header.pack(pady=(0, 5))
 

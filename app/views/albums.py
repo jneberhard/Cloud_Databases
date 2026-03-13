@@ -39,7 +39,7 @@ def get_album_view(parent_frame, db):
         parent_frame,
         text="+ Add New Album",
         bg="white",
-        command=lambda: open_album_form(parent_frame, db)
+        command=lambda: open_album_form()
     ).pack(pady=10)
 
     #sort
@@ -87,26 +87,33 @@ def get_album_view(parent_frame, db):
 
     albums_cache, artists_cache, songs_cache = load_data()
 
+    def find_song_by_id(song_id):
+        for song in songs_cache:
+            if song["id"] == song_id:
+                return song
+        return None
+
     #artist logic to find album artist
     def get_album_artist(album):
-        if album.get("artist_id"):
-            return artists_cache.get(album["artist_id"], "Unknown Artist")
+        tracklist = album.get("tracklist")
+        artist_ids = set()
 
-        album_id = album["id"]
-        song_artists = {
-            song.get("artist_id")
-            for song in songs_cache
-            if album_id in song.get("album_ids", []) and song.get("artist_id")
-        }
+        if tracklist:
+            for track in tracklist:
+                song = find_song_by_id(track.get("song_id"))
+                if song and song.get("artist_id"):
+                    artist_ids.add(song["artist_id"])
+        else:
+            album_id = album["id"]
+            for song in songs_cache:
+                if album_id in song.get("album_ids", []) and song.get("artist_id"):
+                    artist_ids.add(song["artist_id"])
 
-        if len(song_artists) == 1:
-            artist_id = next(iter(song_artists))
+        if len(artist_ids) == 1:
+            artist_id = next(iter(artist_ids))
             return artists_cache.get(artist_id, "Unknown Artist")
-
-
-        if len(song_artists) > 1:
+        if len(artist_ids) > 1:
             return "Various Artists"
-
         return "Unknown Artist"
 
     #sorting logic
@@ -160,7 +167,7 @@ def get_album_view(parent_frame, db):
             tk.Button(
                 row,
                 text="View/Edit",
-                command=lambda a=album: open_album_form(parent_frame, db, a)
+                command=lambda a=album: open_album_form(a)
             ).pack(side="left", padx=5)
 
             tk.Button(
@@ -184,37 +191,77 @@ def get_album_view(parent_frame, db):
         refresh_results()
 
     #open album form
-    def open_album_form(parent_frame, db, album=None):
+    def open_album_form(album=None):
         album_id = album["id"] if album else None
 
-        form = tk.Toplevel()
-        form.title("Edit Album" if album else "Add Album")
-        form.geometry("500x600")
+        tracklist = []
+
+        if album and album.get("tracklist"):
+            # use existing tracklist
+            tracklist = sorted(
+                album["tracklist"],
+                key=lambda t: t.get("order", 0)
+            )
+        elif album:
+            # build from songs that reference this album via album_ids
+            album_songs = [
+                s for s in songs_cache
+                if album_id in s.get("album_ids", [])
+            ]
+            album_songs.sort(key=lambda s: s.get("title", "").lower())
+            order = 1
+            for s in album_songs:
+                tracklist.append({"song_id": s["id"], "order": order})
+                order += 1
+
+        form_win = tk.Toplevel()
+        form_win.title("Edit Album" if album else "Add Album")
+        form_win.geometry("500x600")
+
+        # scrollable area
+        canvas = tk.Canvas(form_win)
+        canvas.pack(side="left", fill="both", expand=True)
+
+        scrollbar = tk.Scrollbar(form_win, orient="vertical", command=canvas.yview)
+        scrollbar.pack(side="right", fill="y")
+
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        # frame inside the box
+        form_frame = tk.Frame(canvas)
+        canvas.create_window((0, 0), window=form_frame, anchor="nw")
+
+        #update scroll region
+        def on_frame_config(event):
+            canvas.configure(scrollregion=canvas.bbox("all"))
+
+        form_frame.bind("<Configure>", on_frame_config)
 
         #title
-        tk.Label(form, text="Album Title:").pack(pady=5)
-        title_entry = tk.Entry(form, width=40)
+        tk.Label(form_frame, text="Album Title:").pack(pady=5)
+        title_entry = tk.Entry(form_frame, width=40)
         title_entry.pack()
         if album:
             title_entry.insert(0, album.get("title", ""))
 
         #year
-        tk.Label(form, text="Year:").pack(pady=5)
-        year_entry = tk.Entry(form)
+        tk.Label(form_frame, text="Year:").pack(pady=5)
+        year_entry = tk.Entry(form_frame)
         year_entry.pack()
         if album:
             year_entry.insert(0, album.get("year", ""))
 
-        tk.Label(form, text="Genre:").pack(pady=5)
-        genre_entry = tk.Entry(form)
+        #genre
+        tk.Label(form_frame, text="Genre:").pack(pady=5)
+        genre_entry = tk.Entry(form_frame)
         genre_entry.pack()
         if album:
             genre_entry.insert(0, album.get("genre", ""))
 
         # Songs section
-        tk.Label(form, text="Songs in this Album:", font=("Arial", 14)).pack(pady=10)
+        tk.Label(form_frame, text="Songs in this Album:", font=("Arial", 14)).pack(pady=10)
 
-        song_list_frame = tk.Frame(form)
+        song_list_frame = tk.Frame(form_frame)
         song_list_frame.pack(fill="both", expand=True)
 
         #change seconds to min:sec
@@ -223,57 +270,88 @@ def get_album_view(parent_frame, db):
                 return "0:00"
             return f"{sec//60}:{sec%60:02d}"
 
+        def normalize_tracklist_orders():
+            tracklist.sort(key=lambda track: track.get("order", 0))
+            for idx, track in enumerate(tracklist, start=1):
+                track["order"] = idx
+
         #refresh song list
         def refresh_song_list():
             for win in song_list_frame.winfo_children():
                 win.destroy()
 
-            count = 1
-            for song in songs_cache:
-                if album_id in song.get("album_ids", []):
-                    row = tk.Frame(song_list_frame)
-                    row.pack(fill="x", pady=2, padx=10)
+            if not tracklist:
+                tk.Label(
+                    song_list_frame,
+                    text="No songs in this album yet.",
+                    fg="gray"
+                ).pack(pady=5)
+                return
 
-                    artist_name = artists_cache.get(song.get("artist_id"), "Unknown Artist")
+            normalize_tracklist_orders()
+            for index, track in enumerate(tracklist):
+                song = find_song_by_id(track["song_id"])
+                if not song:
+                    continue
 
-                    duration = format_duration(song.get("duration"))
-                    tk.Label (
-                        row,
-                        text=f"{count}. {song.get('title', 'Untitled')} ({duration})- {artist_name}",
-                        anchor="w"
-                    ).pack(side="left", expand=True)
+                row = tk.Frame(song_list_frame)
+                row.pack(fill="x", pady=2, padx=10)
 
-                    tk.Button(
-                        row,
-                        text="Remove",
-                        command=lambda s_id=song["id"]: remove_song(s_id)
-                    ).pack(side="right", padx=10)
+                artist_name = artists_cache.get(song.get("artist_id"), "Unknown Artist")
+                duration = format_duration(song.get("duration"))
 
-                    count += 1
+                tk.Label(
+                    row,
+                    text=f"{track['order']}. {song.get('title', 'Untitled')} ({duration}) - {artist_name}",
+                    anchor="w"
+                ).pack(side="left", expand=True)
 
-        #remove song
-        def remove_song(song_id):
-            db.collection("songs").document(song_id).update({"album_ids": firestore.ArrayRemove([album_id])})
-            refresh_view()
-            refresh_song_list()
+                # move down
+                def make_move_down(i):
+                    def _move_down():
+                        if i < len(tracklist) - 1:
+                            tracklist[i]["order"], tracklist[i+1]["order"] = (
+                                tracklist[i+1]["order"],
+                                tracklist[i]["order"],
+                            )
+                            refresh_song_list()
+                    return _move_down
+
+                # move up
+                def make_move_up(i):
+                    def _move_up():
+                        if i > 0:
+                            tracklist[i]["order"], tracklist[i-1]["order"] = (
+                                tracklist[i-1]["order"],
+                                tracklist[i]["order"],
+                            )
+                            refresh_song_list()
+                    return _move_up
+
+                # remove
+                def make_remove(song_id):
+                    def _remove():
+                        nonlocal tracklist
+                        tracklist = [t for t in tracklist if t["song_id"] != song_id]
+                        if album_id:
+                            db.collection("songs").document(song_id).update({
+                                "album_ids": firestore.ArrayUnion([album_id])
+                            })
+                        refresh_song_list()
+                    return _remove
+
+                tk.Button(row, text="▲", command=make_move_up(index)).pack(side="right", padx=2)
+                tk.Button(row, text="▼", command=make_move_down(index)).pack(side="right", padx=2)
+                tk.Button(row, text="Remove", command=make_remove(song["id"])).pack(side="right", padx=10)
 
         refresh_song_list()
 
-        def add_song(song_id):
-            db.collection("songs").document(song_id).update({
-                "album_ids": firestore.ArrayUnion([album_id])
-            })
-
-            refresh_view()
-            refresh_song_list()
-            refresh_song_search()
-
-        tk.Label(form, text="Search Songs to Add", font=("Arial", 14)).pack(pady=10)
+        tk.Label(form_frame, text="Search Songs to Add", font=("Arial", 14)).pack(pady=10)
 
         song_search_var = tk.StringVar()
 
-        #entry with placeholder
-        song_search_entry = tk.Entry(form, textvariable=song_search_var, width=40, fg="gray")
+        # entry with placeholder
+        song_search_entry = tk.Entry(form_frame, textvariable=song_search_var, width=40, fg="gray")
         song_search_entry.pack(pady=5)
         song_search_entry.insert(0, "Search song...")
 
@@ -291,18 +369,12 @@ def get_album_view(parent_frame, db):
         song_search_entry.bind("<FocusIn>", clear_placeholder)
         song_search_entry.bind("<FocusOut>", restore_placeholder)
 
-        song_search_results = tk.Frame(form)
+        song_search_results = tk.Frame(form_frame)
         song_search_results.pack(fill="both", expand=True)
 
         #debounce setup
         song_search_delay = 250
         song_search_job = None
-
-        def on_song_search_change(*args):
-            nonlocal song_search_job
-            if song_search_job:
-                form.after_cancel(song_search_job)
-            song_search_job = form.after(song_search_delay, refresh_song_search)
 
         #search logic
         def refresh_song_search():
@@ -311,18 +383,19 @@ def get_album_view(parent_frame, db):
 
             query = song_search_var.get().lower().strip()
 
-            #ignore placeholder and empty input
+            # ignore placeholder and empty input
             if query == "" or query == "search song...":
                 return
 
+            # build a set of song_ids already in tracklist
+            existing_ids = {t["song_id"] for t in tracklist}
+
             for song in songs_cache:
-                #sip songs already assigned to this album
-                if album_id in song.get("album_ids", []):
+                if song["id"] in existing_ids:
                     continue
 
-                #match title
                 if query in song.get("title", "").lower():
-                    row = tk.Frame(song_search_results)
+                    row = tk.Frame(song_search_results, bg="light blue")
                     row.pack(fill="x", pady=2, padx=10)
 
                     artist_name = artists_cache.get(song.get("artist_id"), "Unknown Artist")
@@ -331,18 +404,56 @@ def get_album_view(parent_frame, db):
                     tk.Label(
                         row,
                         text=f"{song.get('title')} ({duration}) - {artist_name}",
-                        anchor="w"
+                        anchor="w",
+                        bg="light blue"
                     ).pack(side="left", expand=True)
+
+                    def make_add(sid):
+                        def _add():
+                            order = len(tracklist) + 1
+                            tracklist.append({"song_id": sid, "order": order})
+                            if album_id:
+                                db.collection("songs").document(sid).update({
+                                    "album_ids": firestore.ArrayUnion([album_id])
+                                })
+                            refresh_song_list()
+                            refresh_song_search()
+                        return _add
+
+                    def make_add_and_continue(sid):
+                        def _add_and_continue():
+                            order = len(tracklist) + 1
+                            tracklist.append({"song_id": sid, "order": order})
+                            if album_id:
+                                db.collection("songs").document(sid).update({
+                                    "album_ids": firestore.ArrayUnion([album_id])
+                                })
+                            refresh_song_list()
+                            # clear search
+                            song_search_var.set("")
+                            for w in song_search_results.winfo_children():
+                                w.destroy()
+                        return _add_and_continue
 
                     tk.Button(
                         row,
                         text="Add",
-                        command=lambda sid=song["id"]: add_song(sid)
-                    ).pack(side="right", padx=10)
+                        command=make_add(song["id"])
+                    ).pack(side="right", padx=5)
 
-        #attach debounce to variable
+                    tk.Button(
+                        row,
+                        text="Add Another",
+                        command=make_add_and_continue(song["id"])
+                    ).pack(side="right", padx=5)
+
+        def on_song_search_change(*args):
+            nonlocal song_search_job
+            if song_search_job:
+                form_frame.after_cancel(song_search_job)
+            song_search_job = form_frame.after(song_search_delay, refresh_song_search)
+
         song_search_var.trace_add("write", on_song_search_change)
-
 
         #save, update, attach songs to the album
         def save_album():
@@ -350,18 +461,31 @@ def get_album_view(parent_frame, db):
             year = int(year_entry.get()) if year_entry.get().isdigit() else None
             genre = genre_entry.get().strip()
 
-            data = {"title": title, "year": year, "genre": genre}
+            normalize_tracklist_orders()
+            data = {
+                "title": title,
+                "year": year,
+                "genre": genre,
+                "tracklist": tracklist
+            }
 
             if album_id:
                 db.collection("albums").document(album_id).update(data)
             else:
-                db.collection("albums").add(data)
+                ref = db.collection("albums").document()
+                ref.set(data)
+                new_album_id = ref.id
+
+                for track in tracklist:
+                    db.collection("songs").document(track["song_id"]).update({
+                        "album_ids": firestore.ArrayUnion([new_album_id])
+                    })
 
             messagebox.showinfo("Saved", "Album saved successfully.")
-            form.destroy()
+            form_win.destroy()
             refresh_view()
 
-        tk.Button(form, text="Save Album", bg="green", fg="white", command=save_album).pack(pady=20)
+        tk.Button(form_frame, text="Save Album", bg="green", fg="white", command=save_album).pack(pady=20)
 
     search_var.trace_add("write", lambda *args: refresh_results())
     sort_var.trace_add("write", lambda *args: refresh_results())

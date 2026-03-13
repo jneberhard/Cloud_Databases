@@ -171,7 +171,7 @@ def create_main_window():
     def update_layout(event=None):
         width = root.winfo_width()
 
-        if width > 600:
+        if width > 400:
             album_button.pack_forget()
             songs_button.pack_forget()
             artists_button.pack_forget()

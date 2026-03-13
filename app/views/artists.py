@@ -56,25 +56,106 @@ def get_artist_view(parent_frame, db):
     def open_artist_form(artist_id=None, current_data=None):
         form_win = tk.Toplevel()
         form_win.title("Edit Artist" if artist_id else "Add New Artist")
-        form_win.geometry("300x250")
+        form_win.geometry("550x500")
 
-        tk.Label(form_win, text="Artist Name:").pack(pady=5)
-        name_entry = tk.Entry(form_win)
+        # scrollable area
+        canvas = tk.Canvas(form_win)
+        canvas.pack(side="left", fill="both", expand=True)
+
+        scrollbar = tk.Scrollbar(form_win, orient="vertical", command=canvas.yview)
+        scrollbar.pack(side="right", fill="y")
+
+        canvas.configure(yscrollcommand=scrollbar.set)
+
+        # frame inside the box
+        form_frame = tk.Frame(canvas)
+        canvas.create_window((0, 0), window=form_frame, anchor="nw")
+
+        #update scroll region
+        def on_frame_config(event):
+            canvas.configure(scrollregion=canvas.bbox("all"))
+
+        form_frame.bind("<Configure>", on_frame_config)
+
+        tk.Label(form_frame, text="Artist Name:").pack(pady=5)
+        name_entry = tk.Entry(form_frame)
         name_entry.pack()
         if current_data:
             name_entry.insert(0, current_data.get("name", ""))
 
-        tk.Label(form_win, text="Country:").pack(pady=5)
-        country_entry = tk.Entry(form_win)
+        tk.Label(form_frame, text="Country:").pack(pady=5)
+        country_entry = tk.Entry(form_frame)
         country_entry.pack()
         if current_data:
             country_entry.insert(0, current_data.get('country', ''))
 
-        tk.Label(form_win, text="Year:").pack(pady=5)
-        year_entry = tk.Entry(form_win)
+        tk.Label(form_frame, text="Year:").pack(pady=5)
+        year_entry = tk.Entry(form_frame)
         year_entry.pack()
         if current_data:
             year_entry.insert(0, current_data.get('year', ''))
+
+        # song by this artist
+        tk.Label(form_frame, text="Songs by this Artist:", font=("Arial", 14)).pack(pady=10)
+
+        songs_frame = tk.Frame(form_frame)
+        songs_frame.pack(fill="both", expand=True)
+
+        def refresh_artist_songs():
+            for w in songs_frame.winfo_children():
+                w.destroy()
+
+            # If artist doesn't exist yet (new artist), show message
+            if not artist_id:
+                tk.Label(songs_frame, text="(Save artist first to view songs)", fg="gray").pack()
+                return
+
+            # Load songs for this artist
+            songs = []
+            for doc in db.collection("songs").stream():
+                song = doc.to_dict()
+                song["id"] = doc.id
+                if song.get("artist_id") == artist_id:
+                    songs.append(song)
+
+            # Load albums for album names
+            albums = {}
+            for doc in db.collection("albums").stream():
+                alb = doc.to_dict()
+                alb["id"] = doc.id
+                albums[alb["id"]] = alb.get("title", "Untitled Album")
+
+            # Format duration
+            def fmt(sec):
+                if not sec:
+                    return "0:00"
+                return f"{sec//60}:{sec%60:02d}"
+
+            if not songs:
+                tk.Label(songs_frame, text="No songs found for this artist.", fg="gray").pack()
+                return
+
+            count = 1
+            for song in songs:
+                row = tk.Frame(songs_frame)
+                row.pack(fill="x", pady=2, padx=10)
+
+                # Album list
+                album_titles = [
+                    albums.get(aid, "Unknown Album")
+                    for aid in song.get("album_ids", [])
+                ]
+                album_text = ", ".join(album_titles) if album_titles else "No Albums"
+
+                tk.Label(
+                    row,
+                    text=f"{count}. {song.get('title','Untitled')} ({fmt(song.get('duration'))}) – {album_text}",
+                    anchor="w"
+                ).pack(side="left", expand=True)
+
+                count += 1
+
+        refresh_artist_songs()
 
         # save function for create or update
         def save_data():
@@ -90,8 +171,7 @@ def get_artist_view(parent_frame, db):
             form_win.destroy()
             get_artist_view(parent_frame, db)
 
-        tk.Button(form_win, text="Save", command=save_data, bg="green", fg="white").pack(pady=20)
-
+        tk.Button(form_frame, text="Save", command=save_data, bg="green", fg="white").pack(pady=20)
     # Delete function
     def delete_artist(artist_id):
         if messagebox.askyesno("Confirm", "Delete this artist?"):
