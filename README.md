@@ -8,7 +8,7 @@ You can input artists, songs, or albums and tie them to each other on the search
 
 
 
-[Software Demo Video](http://youtube.link.goes.here)
+[Software Demo Video](https://youtu.be/nGyzcq5z1KM)
 
 # Cloud Database
 
