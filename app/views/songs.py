@@ -54,7 +54,7 @@ def get_song_view(parent_frame, db):
         artist_cache = []
         album_cache = []
 
-        for doc in db.collection("songs").stream():
+        for doc in db.collection("songs").stream():   #db.collection is how it knows to attache to the db (firestore)
             song = doc.to_dict()
             song['id'] = doc.id
             song_cache.append(song)
@@ -141,7 +141,7 @@ def get_song_view(parent_frame, db):
 
         def remove_album(album_id):
             current_data["album_ids"] = [
-                a for a in current_data.get("album_ids", []) if a != album_id
+                alb for alb in current_data.get("album_ids", []) if alb != album_id
             ]
 
             if song_id:
