@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import messagebox
 #from google.cloud import firestore
 
+#opening the song view window
 def get_song_view(parent_frame, db):
     for widget in parent_frame.winfo_children():
         widget.destroy()
@@ -27,11 +28,13 @@ def get_song_view(parent_frame, db):
     search_entry.pack(pady=5)
     search_entry.insert(0, "Search...")
 
+    #clearing the search
     def clear_search_placeholder(event):
         if search_entry.get() == "Search...":
             search_entry.delete(0, tk.END)
             search_entry.config(fg="black")
 
+    #retore the search
     def restore_search_placeholder(event):
         if search_entry.get().strip() == "":
             search_entry.insert(0, "Search...")
@@ -48,6 +51,7 @@ def get_song_view(parent_frame, db):
     artist_cache = []
     album_cache = []
 
+    #load songs from the database ans Cache them... caching is used to limit number of calls to the database
     def load_songs():
         nonlocal song_cache, artist_cache, album_cache
         song_cache = []
@@ -73,7 +77,7 @@ def get_song_view(parent_frame, db):
 
     load_songs()
 
-    # Song form
+    # Song form for editing nd creating
     def open_song_form(song_id=None, current_data=None):
         if current_data is None:
             current_data = {"album_ids": []}
@@ -116,6 +120,7 @@ def get_song_view(parent_frame, db):
         album_list_frame = tk.Frame(form_win)
         album_list_frame.pack(fill="both", expand=False)
 
+         #refreshing the album list
         def refresh_album_list():
             for w in album_list_frame.winfo_children():
                 w.destroy()
@@ -139,6 +144,7 @@ def get_song_view(parent_frame, db):
                         command=lambda a_id=alb["id"]: remove_album(a_id)
                     ).pack(side="right")
 
+        #function to remove the album from the song
         def remove_album(album_id):
             current_data["album_ids"] = [
                 alb for alb in current_data.get("album_ids", []) if alb != album_id
@@ -160,7 +166,7 @@ def get_song_view(parent_frame, db):
 
         refresh_album_list()
 
-        # --- SEARCH TO ADD ALBUM ---
+        #search to add an album
         tk.Label(form_win, text="Add Album:", font=("Arial", 12)).pack(pady=5)
 
         album_search_var = tk.StringVar()
@@ -222,6 +228,7 @@ def get_song_view(parent_frame, db):
                         command=lambda a_id=alb["id"]: add_album(a_id)
                     ).pack(side="right")
 
+        #add album to song
         def add_album(album_id):
             current_data.setdefault("album_ids", []).append(album_id)
 
@@ -298,6 +305,7 @@ def get_song_view(parent_frame, db):
             load_songs()
             refresh_results()
 
+        #function to save and add another song without closing the window
         def save_and_add_another():
             nonlocal song_id
             song_id = None
@@ -335,13 +343,13 @@ def get_song_view(parent_frame, db):
         tk.Button(form_win, text="Save", command=save_data, bg="green", fg="white").pack(pady=20)
         tk.Button(form_win, text="Save + Add Another", command=save_and_add_another, bg="blue", fg="white").pack(pady=5)
 
-    # Delete function
+    # Delete song from db function
     def delete_song(song_id):
         if messagebox.askyesno("Confirm", "Delete this song?"):
             db.collection("songs").document(song_id).delete()
             refresh_results()
 
-    # Refresh function
+    # Refresh function - clear existing then build new
     def refresh_results(*args):
         for widget in results_frame.winfo_children():
             widget.destroy()
@@ -371,8 +379,8 @@ def get_song_view(parent_frame, db):
             search_text = ""
         count = 0
 
+        #shows songs in the search by looping through the song, filtering the songs, creating table, doing the same with artists and albums
         for song in song_cache:
-
             if search_text in song.get('title', '').lower():
                 row = tk.Frame(table, bg="light blue")
                 row.pack(pady=5)
@@ -439,6 +447,7 @@ def get_song_view(parent_frame, db):
     search_delay = 300  # milliseconds
     search_job = None
 
+    # waits a short time after user stops typing before running the search instead of searching every keystroke
     def on_search_change(*args):
         nonlocal search_job
         if search_job:

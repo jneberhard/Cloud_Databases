@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import messagebox
 from google.cloud import firestore
 
+#build album page using Tkinter
 def get_album_view(parent_frame, db):
     for widget in parent_frame.winfo_children():
         widget.destroy()
@@ -42,7 +43,7 @@ def get_album_view(parent_frame, db):
         command=lambda: open_album_form()
     ).pack(pady=10)
 
-    #sort
+    #sort - allows to sort by title, year, or artist
     sort_frame = tk.Frame(parent_frame, bg="light blue")
     sort_frame.pack(fill="x", expand=True)
 
@@ -87,6 +88,7 @@ def get_album_view(parent_frame, db):
 
     albums_cache, artists_cache, songs_cache = load_data()
 
+    #goes through cached list of songs and returns songs with matching id
     def find_song_by_id(song_id):
         for song in songs_cache:
             if song["id"] == song_id:
@@ -190,7 +192,7 @@ def get_album_view(parent_frame, db):
         albums_cache, artists_cache, songs_cache = load_data()
         refresh_results()
 
-    #open album form
+    #open album form - build and display add/edit window for albums.. makes the tracklist - scrollable
     def open_album_form(album=None):
         album_id = album["id"] if album else None
 
@@ -216,7 +218,7 @@ def get_album_view(parent_frame, db):
 
         form_win = tk.Toplevel()
         form_win.title("Edit Album" if album else "Add Album")
-        form_win.geometry("500x600")
+        form_win.geometry("500x800")
 
         # scrollable area
         canvas = tk.Canvas(form_win)
@@ -270,6 +272,7 @@ def get_album_view(parent_frame, db):
                 return "0:00"
             return f"{sec//60}:{sec%60:02d}"
 
+        #sorts the tracklist by the order field
         def normalize_tracklist_orders():
             tracklist.sort(key=lambda track: track.get("order", 0))
             for idx, track in enumerate(tracklist, start=1):
@@ -361,6 +364,7 @@ def get_album_view(parent_frame, db):
                 song_search_entry.delete(0, tk.END)
                 song_search_entry.config(fg="black")
 
+        #restore the placeholder text
         def restore_placeholder(event):
             if song_search_entry.get().strip() == "":
                 song_search_entry.insert(0, "Search song...")
@@ -408,6 +412,7 @@ def get_album_view(parent_frame, db):
                         bg="light blue"
                     ).pack(side="left", expand=True)
 
+                    #add song to tracklist, update firestore, refresh UI
                     def make_add(sid):
                         def _add():
                             order = len(tracklist) + 1
@@ -420,6 +425,7 @@ def get_album_view(parent_frame, db):
                             refresh_song_search()
                         return _add
 
+                    #appends songs to the album tracklist, updatefirestore, refresh song list, clear search box (faster entry to keep window open.)
                     def make_add_and_continue(sid):
                         def _add_and_continue():
                             order = len(tracklist) + 1
@@ -447,6 +453,7 @@ def get_album_view(parent_frame, db):
                         command=make_add_and_continue(song["id"])
                     ).pack(side="right", padx=5)
 
+        #pause to search until user stops typing
         def on_song_search_change(*args):
             nonlocal song_search_job
             if song_search_job:

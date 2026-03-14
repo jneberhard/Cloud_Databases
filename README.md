@@ -2,13 +2,14 @@
 
 For the music lover that wants to catalog their own albums. With the software you can see what albums you have, the artists on all the albums and the songs on the albums.
 
-{Describe your purpose for writing this software.}
+
+
 The purpose of this software is to show the relationship between 'containers' in a Google datastore database and how they can be called to show you information.
 You can input artists, songs, or albums and tie them to each other on the search or view. Using the search functions, you can find what songs are on a album, what songs an artist has done, or what artists have sang a particular song.
 
 
 
-[Software Demo Video](https://youtu.be/nGyzcq5z1KM)
+[Software Demo Video](https://youtu.be/F2uCGw2R2Oo)
 
 # Cloud Database
 

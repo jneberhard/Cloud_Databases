@@ -1,6 +1,7 @@
 import tkinter as tk
 from tkinter import messagebox
 
+#build artist screen in tkinter - clear current view, adds title, add artist button and create search box
 def get_artist_view(parent_frame, db):
     for widget in parent_frame.winfo_children():
         widget.destroy()
@@ -21,11 +22,13 @@ def get_artist_view(parent_frame, db):
     search_entry.pack(pady=5)
     search_entry.insert(0, "Search...")
 
+    #clear placeholder text
     def clear_search_placeholder(event):
         if search_entry.get() == "Search...":
             search_entry.delete(0, tk.END)
             search_entry.config(fg="black")
 
+    #restore placeholder text
     def restore_search_placeholder(event):
         if search_entry.get().strip() == "":
             search_entry.insert(0, "Search...")
@@ -52,7 +55,7 @@ def get_artist_view(parent_frame, db):
 
     load_artists()
 
-    # artist form
+    # artist form - open popup where user can add new artist or edit an exiting artist - scrollable as well
     def open_artist_form(artist_id=None, current_data=None):
         form_win = tk.Toplevel()
         form_win.title("Edit Artist" if artist_id else "Add New Artist")
@@ -101,6 +104,7 @@ def get_artist_view(parent_frame, db):
         songs_frame = tk.Frame(form_frame)
         songs_frame.pack(fill="both", expand=True)
 
+        #load and display all songs that belong to the artist - includes duration and albums
         def refresh_artist_songs():
             for w in songs_frame.winfo_children():
                 w.destroy()
@@ -172,13 +176,13 @@ def get_artist_view(parent_frame, db):
             get_artist_view(parent_frame, db)
 
         tk.Button(form_frame, text="Save", command=save_data, bg="green", fg="white").pack(pady=20)
-    # Delete function
+    # Delete function - delete an artist
     def delete_artist(artist_id):
         if messagebox.askyesno("Confirm", "Delete this artist?"):
             db.collection("artists").document(artist_id).delete()
             refresh_results()
 
-    # Refresh function
+    # Refresh function - refreshed the artist list
     def refresh_results(*args):
         for widget in results_frame.winfo_children():
             widget.destroy()
