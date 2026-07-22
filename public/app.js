@@ -3,6 +3,7 @@ const collection = document.querySelector("#collection");
 const statusBox = document.querySelector("#status");
 const search = document.querySelector("#search");
 const editor = document.querySelector("#editor");
+const detailDialog = document.querySelector("#detail-dialog");
 const form = document.querySelector("#editor-form");
 const fields = document.querySelector("#form-fields");
 const formError = document.querySelector("#form-error");
@@ -64,16 +65,65 @@ function cardMarkup(item, index) {
     detail = `${escapeHtml(artistName(item.artist_id))} · ${(item.album_ids || []).length} albums`;
   }
   const title = item.title || item.name || "Untitled";
-  return `<article class="card">
+  return `<article class="card" data-detail="${escapeHtml(item.id)}" tabindex="0" role="button" aria-label="View details for ${escapeHtml(title)}">
     <div>
       <div class="card-index"><span>${String(index + 1).padStart(2, "0")}</span><span>${escapeHtml(meta)}</span></div>
-      <h3>${escapeHtml(title)}</h3><p>${detail}</p>
+      <h3>${escapeHtml(title)}</h3><p>${detail}</p><p class="card-hint">View details →</p>
     </div>
     <div class="card-actions">
       <button type="button" data-edit="${escapeHtml(item.id)}">Edit details</button>
       <button class="delete" type="button" data-delete="${escapeHtml(item.id)}">Remove</button>
     </div>
   </article>`;
+}
+
+function detailList(items, emptyMessage) {
+  if (!items.length) return `<p class="detail-empty">${escapeHtml(emptyMessage)}</p>`;
+  return `<ul class="detail-list">${items.join("")}</ul>`;
+}
+
+function openDetails(item) {
+  const title = item.title || item.name || "Untitled";
+  document.querySelector("#detail-title").textContent = title;
+  document.querySelector("#detail-eyebrow").textContent = state.view.slice(0, -1);
+  const content = document.querySelector("#detail-content");
+
+  if (state.view === "albums") {
+    const tracks = [...(item.tracklist || [])].sort((a, b) => a.order - b.order).map(track => {
+      const song = state.catalog.songs.find(entry => entry.id === track.song_id);
+      return `<li><span>${escapeHtml(track.order)}. ${escapeHtml(song?.title || songName(track.song_id))}<br><small>${escapeHtml(artistName(song?.artist_id))}</small></span><span>${formatDuration(song?.duration)}</span></li>`;
+    });
+    content.innerHTML = `<dl class="detail-meta">
+      <div><dt>Artist</dt><dd>${escapeHtml(albumArtist(item))}</dd></div>
+      <div><dt>Release year</dt><dd>${escapeHtml(item.year || "Unknown")}</dd></div>
+      <div><dt>Genre</dt><dd>${escapeHtml(item.genre || "Not specified")}</dd></div>
+      <div><dt>Tracks</dt><dd>${(item.tracklist || []).length}</dd></div>
+    </dl><section class="detail-section"><h3>Track list</h3>${detailList(tracks, "No songs have been added to this album.")}</section>`;
+  } else if (state.view === "artists") {
+    const songs = state.catalog.songs.filter(song => song.artist_id === item.id)
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map(song => `<li><span>${escapeHtml(song.title)}<br><small>${(song.album_ids || []).length} album${(song.album_ids || []).length === 1 ? "" : "s"}</small></span><span>${formatDuration(song.duration)}</span></li>`);
+    content.innerHTML = `<dl class="detail-meta">
+      <div><dt>Country</dt><dd>${escapeHtml(item.country || "Not specified")}</dd></div>
+      <div><dt>Active since</dt><dd>${escapeHtml(item.year || "Unknown")}</dd></div>
+      <div><dt>Songs</dt><dd>${songs.length}</dd></div>
+    </dl><section class="detail-section"><h3>Songs</h3>${detailList(songs, "No songs are connected to this artist.")}</section>`;
+  } else {
+    const albums = (item.album_ids || []).map(id => state.catalog.albums.find(album => album.id === id)).filter(Boolean)
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map(album => `<li><span>${escapeHtml(album.title)}</span><span>${escapeHtml(album.year || "Year unknown")}</span></li>`);
+    content.innerHTML = `<dl class="detail-meta">
+      <div><dt>Artist</dt><dd>${escapeHtml(artistName(item.artist_id))}</dd></div>
+      <div><dt>Duration</dt><dd>${formatDuration(item.duration)}</dd></div>
+      <div><dt>Albums</dt><dd>${(item.album_ids || []).length}</dd></div>
+    </dl><section class="detail-section"><h3>Appears on</h3>${detailList(albums, "This song is not connected to an album.")}</section>`;
+  }
+
+  document.querySelector("#detail-edit").onclick = () => {
+    detailDialog.close();
+    openEditor(item);
+  };
+  detailDialog.showModal();
 }
 
 function render() {
@@ -177,7 +227,11 @@ collection.addEventListener("click", async event => {
   const editId = event.target.dataset.edit;
   const deleteId = event.target.dataset.delete;
   const id = editId || deleteId;
-  if (!id) return;
+  if (!id) {
+    const card = event.target.closest("[data-detail]");
+    if (card) openDetails(state.catalog[state.view].find(record => record.id === card.dataset.detail));
+    return;
+  }
   const item = state.catalog[state.view].find(record => record.id === id);
   if (editId) return openEditor(item);
   if (await confirmDelete(item)) {
@@ -186,7 +240,15 @@ collection.addEventListener("click", async event => {
   }
 });
 
+collection.addEventListener("keydown", event => {
+  if ((event.key === "Enter" || event.key === " ") && event.target.matches("[data-detail]")) {
+    event.preventDefault();
+    openDetails(state.catalog[state.view].find(record => record.id === event.target.dataset.detail));
+  }
+});
+
 document.querySelector("#add-button").addEventListener("click", () => openEditor());
 document.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => editor.close()));
+document.querySelectorAll("[data-detail-close]").forEach(button => button.addEventListener("click", () => detailDialog.close()));
 search.addEventListener("input", render);
 loadCatalog();

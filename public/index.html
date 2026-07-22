@@ -72,6 +72,18 @@
       </form>
     </dialog>
 
+    <dialog id="detail-dialog" class="detail-dialog">
+      <div class="dialog-head">
+        <div><p class="eyebrow" id="detail-eyebrow">Catalog entry</p><h2 id="detail-title"></h2></div>
+        <button class="icon-button" type="button" data-detail-close aria-label="Close details">×</button>
+      </div>
+      <div id="detail-content"></div>
+      <div class="dialog-actions">
+        <button class="secondary" type="button" data-detail-close>Close</button>
+        <button class="primary" id="detail-edit" type="button">Edit details</button>
+      </div>
+    </dialog>
+
     <dialog id="confirm-dialog" class="confirm-dialog">
       <div class="dialog-head"><div><p class="eyebrow">Please confirm</p><h2>Remove this entry?</h2></div></div>
       <p id="confirm-copy">This action cannot be undone.</p>
