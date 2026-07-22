@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f3eee5">
+    <meta name="description" content="A personal catalog for albums, artists, and songs.">
+    <title>Music Lovers</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="#" aria-label="Music Lovers home">
+        <span class="brand-mark" aria-hidden="true">ML</span>
+        <span>Music Lovers</span>
+      </a>
+      <p>Your collection, beautifully cataloged.</p>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">Your personal record room</p>
+        <h1>Every album has<br><em>a story.</em></h1>
+        <p class="intro">Keep the artists, albums, and songs you love in one thoughtful collection.</p>
+        <dl class="stats" aria-label="Collection totals">
+          <div><dt id="album-count">—</dt><dd>Albums</dd></div>
+          <div><dt id="artist-count">—</dt><dd>Artists</dd></div>
+          <div><dt id="song-count">—</dt><dd>Songs</dd></div>
+        </dl>
+      </section>
+
+      <section class="catalog" aria-labelledby="catalog-title">
+        <div class="catalog-heading">
+          <div>
+            <p class="eyebrow">Browse the shelves</p>
+            <h2 id="catalog-title">The collection</h2>
+          </div>
+          <button class="primary" id="add-button" type="button">+ Add album</button>
+        </div>
+
+        <div class="toolbar">
+          <nav class="tabs" aria-label="Catalog views">
+            <button class="tab active" data-view="albums" type="button">Albums</button>
+            <button class="tab" data-view="artists" type="button">Artists</button>
+            <button class="tab" data-view="songs" type="button">Songs</button>
+          </nav>
+          <label class="search">
+            <span class="sr-only">Search collection</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m16 16 4 4"></path></svg>
+            <input id="search" type="search" placeholder="Search albums…" autocomplete="off">
+          </label>
+        </div>
+
+        <div id="status" class="status" role="status">Setting the needle…</div>
+        <div id="collection" class="grid" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <dialog id="editor">
+      <form id="editor-form">
+        <div class="dialog-head">
+          <div><p class="eyebrow" id="form-eyebrow">New entry</p><h2 id="form-title">Add album</h2></div>
+          <button class="icon-button" type="button" data-close aria-label="Close">×</button>
+        </div>
+        <div id="form-fields"></div>
+        <p id="form-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button class="secondary" type="button" data-close>Cancel</button>
+          <button class="primary" type="submit">Save entry</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="confirm-dialog" class="confirm-dialog">
+      <div class="dialog-head"><div><p class="eyebrow">Please confirm</p><h2>Remove this entry?</h2></div></div>
+      <p id="confirm-copy">This action cannot be undone.</p>
+      <div class="dialog-actions">
+        <button class="secondary" type="button" data-confirm="false">Cancel</button>
+        <button class="danger" type="button" data-confirm="true">Remove</button>
+      </div>
+    </dialog>
+
+    <footer><span>Music Lovers</span><span>Made for the records worth remembering.</span></footer>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
