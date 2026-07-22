@@ -14,7 +14,7 @@ Music Lovers is a responsive web catalog for albums, artists, and songs. It uses
 1. Import this repository into Vercel.
 2. In **Project Settings > Environment Variables**, create `FIREBASE_SERVICE_ACCOUNT` and paste the complete contents of your Firebase service-account JSON file as the value.
 3. Optionally set `FIRESTORE_DATABASE` if the database ID is not `default`.
-4. Deploy. Vercel detects the root `server.py` Flask application and installs `requirements.txt` automatically.
+4. Deploy. Vercel loads the Flask application through the root `index.py` entry point and installs `requirements.txt` automatically.
 
 Never commit the service-account JSON. The `credentials/` directory and local `.env` files are excluded by `.gitignore`.
 
@@ -33,6 +33,6 @@ Never commit the service-account JSON. The `credentials/` directory and local `.
 - `artists`: `country`, `name`, `year`
 - `songs`: `album_ids`, `artist_id`, `duration`, `title`
 
-The original Tkinter source remains under `app/` for reference. The deployed website runs from `server.py` and `public/`.
+The original Tkinter source remains under `app/` for reference. The deployed website enters through `index.py`, with the Flask application in `server.py` and browser assets in `public/`.
 
 [Original software demo](https://youtu.be/F2uCGw2R2Oo)
