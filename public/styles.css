@@ -108,3 +108,5 @@ footer span:first-child { color: var(--ink); font-weight: 600; }
   .card { min-height: 215px; }
   .detail-meta { grid-template-columns: 1fr; }
 }
+
+[hidden] { display: none !important; }

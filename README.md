@@ -36,3 +36,7 @@ Never commit the service-account JSON. The `credentials/` directory and local `.
 The original Tkinter source remains under `app/` for reference. The deployed website enters through `index.py`, with the Flask application in `server.py` and browser assets in `public/`.
 
 [Original software demo](https://youtu.be/F2uCGw2R2Oo)
+
+## Owner editing
+
+The deployed catalog is public read-only by default. Generate a random token using `python -c "import secrets; print(secrets.token_urlsafe(32))"` and save it privately. In Vercel, open Project Settings > Environment Variables, set a server-only `CATALOG_EDITOR_TOKEN` of at least 32 characters for the intended environment, then redeploy to enable the owner-only edit button. Never include the token in a client bundle or Git. The button keeps the token only in browser memory until editing is locked or the page is closed.

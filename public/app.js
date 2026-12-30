@@ -1,4 +1,4 @@
-const state = { view: "albums", catalog: { albums: [], artists: [], songs: [] }, editing: null };
+const state = { view: "albums", catalog: { albums: [], artists: [], songs: [] }, editing: null, editorToken: "" };
 const collection = document.querySelector("#collection");
 const statusBox = document.querySelector("#status");
 const search = document.querySelector("#search");
@@ -19,7 +19,7 @@ const formatDuration = seconds => `${Math.floor((seconds || 0) / 60)}:${String((
 async function api(path, options = {}) {
   const response = await fetch(path, {
     ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+    headers: { "Content-Type": "application/json", ...(state.editorToken ? { Authorization: `Bearer ${state.editorToken}` } : {}), ...(options.headers || {}) }
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
@@ -59,7 +59,7 @@ function cardMarkup(item, index) {
   } else if (state.view === "artists") {
     meta = item.country || "Origin unknown";
     const count = state.catalog.songs.filter(song => song.artist_id === item.id).length;
-    detail = `${count} ${count === 1 ? "song" : "songs"} · Active ${item.year || "year unknown"}`;
+    detail = `${count} ${count === 1 ? "song" : "songs"} · Active ${escapeHtml(item.year || "year unknown")}`;
   } else {
     meta = formatDuration(item.duration);
     detail = `${escapeHtml(artistName(item.artist_id))} · ${(item.album_ids || []).length} albums`;
@@ -70,10 +70,10 @@ function cardMarkup(item, index) {
       <div class="card-index"><span>${String(index + 1).padStart(2, "0")}</span><span>${escapeHtml(meta)}</span></div>
       <h3>${escapeHtml(title)}</h3><p>${detail}</p><p class="card-hint">View details →</p>
     </div>
-    <div class="card-actions">
+    ${state.editorToken ? `<div class="card-actions">
       <button type="button" data-edit="${escapeHtml(item.id)}">Edit details</button>
       <button class="delete" type="button" data-delete="${escapeHtml(item.id)}">Remove</button>
-    </div>
+    </div>` : ""}
   </article>`;
 }
 
@@ -131,7 +131,7 @@ function render() {
   const items = [...state.catalog[state.view]]
     .filter(item => (item.title || item.name || "").toLowerCase().includes(term))
     .sort((a, b) => (a.title || a.name || "").localeCompare(b.title || b.name || ""));
-  statusBox.textContent = items.length ? "" : term ? "No matching entries found." : `No ${state.view} yet. Add the first one.`;
+  statusBox.textContent = items.length ? "" : term ? "No matching entries found." : `No ${state.view} yet.`;
   collection.innerHTML = items.map(cardMarkup).join("");
 }
 
@@ -149,6 +149,7 @@ function field(label, name, value = "", type = "text", attrs = "") {
 }
 
 function openEditor(item = null) {
+  if (!state.editorToken) return;
   state.editing = item;
   formError.textContent = "";
   const singular = state.view.slice(0, -1);
@@ -247,6 +248,37 @@ collection.addEventListener("keydown", event => {
   }
 });
 
+const ownerButton = document.querySelector("#owner-button");
+function updateEditorMode() {
+  ownerButton.textContent = state.editorToken ? "Lock editing" : "Owner edit access";
+  document.querySelector("#add-button").hidden = !state.editorToken;
+  document.querySelector("#detail-edit").hidden = !state.editorToken;
+  render();
+}
+ownerButton.addEventListener("click", async () => {
+  if (state.editorToken) {
+    state.editorToken = "";
+    updateEditorMode();
+    return;
+  }
+  document.querySelector("#owner-dialog").showModal();
+});
+document.querySelector("#owner-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const input = document.querySelector("#owner-token");
+  const token = input.value;
+  input.value = "";
+  document.querySelector("#owner-dialog").close();
+  try {
+    if (!(await api("/api/editor", { headers: { Authorization: `Bearer ${token}` } })).authorized) throw new Error("Owner editing is not configured or the token is incorrect.");
+    state.editorToken = token;
+    updateEditorMode();
+  } catch (error) {
+    state.editorToken = "";
+    updateEditorMode();
+    statusBox.textContent = error.message;
+  }
+});
 document.querySelector("#add-button").addEventListener("click", () => openEditor());
 document.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => editor.close()));
 document.querySelectorAll("[data-detail-close]").forEach(button => button.addEventListener("click", () => detailDialog.close()));

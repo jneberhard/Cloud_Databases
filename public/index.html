@@ -36,7 +36,7 @@
             <p class="eyebrow">Browse the shelves</p>
             <h2 id="catalog-title">The collection</h2>
           </div>
-          <button class="primary" id="add-button" type="button">+ Add album</button>
+          <div><button class="secondary" id="owner-button" type="button">Owner edit access</button> <button class="primary" id="add-button" type="button" hidden>+ Add album</button></div>
         </div>
 
         <div class="toolbar">
@@ -57,6 +57,14 @@
       </section>
     </main>
 
+    <dialog id="owner-dialog">
+      <form id="owner-form">
+        <h2>Owner edit access</h2>
+        <label for="owner-token">Editing token</label>
+        <input id="owner-token" type="password" required autocomplete="off">
+        <div class="dialog-actions"><button class="primary" type="submit">Unlock</button></div>
+      </form>
+    </dialog>
     <dialog id="editor">
       <form id="editor-form">
         <div class="dialog-head">
@@ -80,7 +88,7 @@
       <div id="detail-content"></div>
       <div class="dialog-actions">
         <button class="secondary" type="button" data-detail-close>Close</button>
-        <button class="primary" id="detail-edit" type="button">Edit details</button>
+        <button class="primary" id="detail-edit" type="button" hidden>Edit details</button>
       </div>
     </dialog>
 

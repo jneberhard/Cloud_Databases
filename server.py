@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hmac
 import os
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,40 @@ from flask import Flask, jsonify, request, send_from_directory
 
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__, static_folder="public", static_url_path="")
+app.config["MAX_CONTENT_LENGTH"] = 32 * 1024
+
+
+def editor_authorized():
+    configured = os.getenv("CATALOG_EDITOR_TOKEN", "")
+    supplied = request.headers.get("Authorization", "")
+    return len(configured) >= 32 and hmac.compare_digest(
+        supplied.encode("utf-8"), ("Bearer " + configured).encode("utf-8")
+    )
+
+
+@app.before_request
+def authorize_catalog_writes():
+    if request.path.startswith("/api/") and request.method not in {"GET", "HEAD", "OPTIONS"}:
+        if not editor_authorized():
+            return jsonify(error="Owner authorization is required to edit the catalog."), 403
+
+
+@app.get("/api/editor")
+def editor_status():
+    return jsonify(authorized=editor_authorized()), 200
+
+
+@app.after_request
+def security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    if request.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 
 
 def get_db():
@@ -42,7 +77,9 @@ def get_db():
 def serialize_docs(collection: str) -> list[dict[str, Any]]:
     records = []
     for document in get_db().collection(collection).stream():
-        record = document.to_dict() or {}
+        fields = {"albums": ("title", "genre", "year", "tracklist"), "artists": ("name", "country", "year"), "songs": ("title", "artist_id", "duration", "album_ids")}
+        raw = document.to_dict() or {}
+        record = {key: raw[key] for key in fields[collection] if key in raw}
         record["id"] = document.id
         records.append(record)
     return records
@@ -66,6 +103,8 @@ def clean_int(value: Any, field: str, minimum: int = 0) -> int:
 
 
 def normalize_payload(collection: str, payload: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("Expected a JSON object")
     if collection == "artists":
         return {
             "name": clean_text(payload.get("name"), "Artist name"),
@@ -166,7 +205,7 @@ def get_catalog():
 def create_record(collection: str):
     if collection not in {"albums", "artists", "songs"}:
         return jsonify(error="Unknown collection"), 404
-    data = normalize_payload(collection, request.get_json(silent=True) or {})
+    data = normalize_payload(collection, request.get_json(silent=True))
     reference = get_db().collection(collection).document()
     reference.set(data)
     if collection == "albums":
@@ -185,7 +224,7 @@ def update_record(collection: str, record_id: str):
     if not snapshot.exists:
         return jsonify(error="Record not found"), 404
     old_data = snapshot.to_dict() or {}
-    data = normalize_payload(collection, request.get_json(silent=True) or {})
+    data = normalize_payload(collection, request.get_json(silent=True))
     reference.set(data)
     if collection == "albums":
         sync_album_links(record_id, old_data.get("tracklist", []), data["tracklist"])
@@ -234,8 +273,8 @@ def invalid_input(error):
 
 @app.errorhandler(RuntimeError)
 def configuration_error(error):
-    return jsonify(error=str(error)), 503
+    return jsonify(error="Catalog temporarily unavailable."), 503
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run()
