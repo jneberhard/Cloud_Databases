@@ -3,3 +3,5 @@ credentials/
 .vercel
 __pycache__/
 *.py[cod]
+
+.venv/
